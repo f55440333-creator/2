@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NexaChat</title>
+<style>
+:root{
+  --bg:#0e1621;
+  --panel:#17212b;
+  --accent:#2aabee;
+  --text:#e6edf3;
+  --muted:#7f8c9a;
+}
+
+body{margin:0;font-family:Segoe UI;background:var(--bg);color:var(--text);display:flex;height:100vh}
+
+/* Sidebar */
+.sidebar{
+  width:320px;
+  background:var(--panel);
+  display:flex;
+  flex-direction:column;
+  border-right:1px solid #0b1118;
+}
+
+.logo{
+  padding:18px;
+  font-size:18px;
+  font-weight:bold;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+
+.search{
+  padding:10px;
+}
+
+.search input{
+  width:100%;
+  padding:10px;
+  border:none;
+  border-radius:10px;
+  background:#0e1621;
+  color:white;
+}
+
+.chat-list{
+  flex:1;
+  overflow:auto;
+}
+
+.chat{
+  display:flex;
+  gap:10px;
+  padding:12px;
+  cursor:pointer;
+}
+
+.chat:hover{background:#1f2a36}
+.chat.active{background:#2aabee33}
+
+.avatar{
+  width:45px;
+  height:45px;
+  border-radius:50%;
+  background:#2aabee;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-weight:bold;
+}
+
+.chat-info{flex:1}
+.chat-name{font-weight:bold}
+.chat-last{font-size:12px;color:var(--muted)}
+
+/* Main */
+.main{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+}
+
+.header{
+  padding:15px;
+  background:var(--panel);
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+
+.messages{
+  flex:1;
+  padding:20px;
+  overflow:auto;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+
+.msg{
+  max-width:60%;
+  padding:10px 14px;
+  border-radius:12px;
+  font-size:14px;
+}
+
+.in{background:#1f2a36}
+.out{background:var(--accent);align-self:flex-end}
+
+.time{
+  font-size:10px;
+  opacity:0.6;
+  margin-top:4px;
+}
+
+.input{
+  padding:10px;
+  background:var(--panel);
+  display:flex;
+  gap:10px;
+}
+
+.input input{
+  flex:1;
+  padding:12px;
+  border:none;
+  border-radius:20px;
+  background:#0e1621;
+  color:white;
+}
+
+.input button{
+  background:var(--accent);
+  border:none;
+  color:white;
+  border-radius:50%;
+  width:45px;
+  height:45px;
+  cursor:pointer;
+}
+
+img{max-width:200px;border-radius:10px;margin-top:5px}
+
+.typing{
+  font-size:12px;
+  color:var(--muted);
+  padding-left:20px;
+}
+
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="logo">NexaChat <button onclick="createChat()">+</button></div>
+  <div class="search"><input placeholder="Поиск"></div>
+  <div class="chat-list" id="chatList"></div>
+</div>
+
+<div class="main">
+  <div class="header">
+    <span id="title">Выберите чат</span>
+    <div>
+      <button onclick="startVideo()">📹</button>
+    </div>
+  </div>
+
+  <div id="messages" class="messages"></div>
+  <div id="typing" class="typing"></div>
+
+  <div class="input">
+    <input id="msg" placeholder="Сообщение">
+    <input type="file" id="file">
+    <button onclick="send()">➤</button>
+  </div>
+</div>
+
+<script>
+let chats=JSON.parse(localStorage.getItem('chats')||'[]');
+let current=null;
+let typingTimeout;
+
+function save(){localStorage.setItem('chats',JSON.stringify(chats))}
+
+function renderChats(){
+  let list=document.getElementById('chatList');
+  list.innerHTML='';
+
+  chats.forEach((c,i)=>{
+    let d=document.createElement('div');
+    d.className='chat'+(i===current?' active':'');
+
+    let last=c.messages.slice(-1)[0]?.text||'';
+
+    d.innerHTML=`
+      <div class='avatar'>${c.name[0]}</div>
+      <div class='chat-info'>
+        <div class='chat-name'>${c.name}</div>
+        <div class='chat-last'>${last}</div>
+      </div>
+    `;
+
+    d.onclick=()=>openChat(i);
+    list.appendChild(d);
+  });
+}
+
+function createChat(){
+  let name=prompt('Название чата');
+  if(!name)return;
+  chats.push({name,messages:[]});
+  save();renderChats();
+}
+
+function openChat(i){
+  current=i;
+  document.getElementById('title').innerText=chats[i].name;
+  renderChats();
+  renderMessages();
+}
+
+function renderMessages(){
+  let box=document.getElementById('messages');
+  box.innerHTML='';
+  if(current===null)return;
+
+  chats[current].messages.forEach((m,index)=>{
+    let d=document.createElement('div');
+    d.className='msg '+m.type;
+    d.innerHTML=m.text;
+
+    if(m.img){
+      let img=document.createElement('img');
+      img.src=m.img;
+      d.appendChild(img);
+    }
+
+    let t=document.createElement('div');
+    t.className='time';
+    t.innerText=m.time;
+    d.appendChild(t);
+
+    d.ondblclick=()=>{
+      if(confirm('Удалить сообщение?')){
+        chats[current].messages.splice(index,1);
+        save();renderMessages();renderChats();
+      }
+    }
+
+    box.appendChild(d);
+  });
+}
+
+function send(){
+  if(current===null)return;
+
+  let input=document.getElementById('msg');
+  let file=document.getElementById('file').files[0];
+
+  if(!input.value && !file)return;
+
+  let msg={type:'out',text:input.value,time:new Date().toLocaleTimeString()};
+
+  if(file && file.type.startsWith('image')){
+    let reader=new FileReader();
+    reader.onload=()=>{
+      msg.img=reader.result;
+      chats[current].messages.push(msg);
+      save();renderMessages();renderChats();
+    };
+    reader.readAsDataURL(file);
+  }else{
+    chats[current].messages.push(msg);
+    save();renderMessages();renderChats();
+  }
+
+  input.value='';
+  document.getElementById('file').value='';
+}
+
+// typing
+let input=document.getElementById('msg');
+input.addEventListener('input',()=>{
+  document.getElementById('typing').innerText='печатает...';
+  clearTimeout(typingTimeout);
+  typingTimeout=setTimeout(()=>{
+    document.getElementById('typing').innerText='';
+  },1000);
+});
+
+// video demo
+async function startVideo(){
+  try{
+    await navigator.mediaDevices.getUserMedia({video:true,audio:true});
+    alert('Видеозвонок запущен (демо)');
+  }catch(e){alert('Нет доступа к камере');}
+}
+
+renderChats();
+</script>
+
+</body>
+</html>
